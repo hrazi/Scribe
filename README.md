@@ -7,6 +7,10 @@ record audio or start transcription in Teams.
 Choose a meeting from your calendar or paste a Teams join link. Search by speaker
 or phrase, then save the transcript as a timestamped text file.
 
+[Quick start](#quick-start) · [Compare modes](#when-each-transcript-mode-works) ·
+[Post-meeting transcript](#post-meeting-transcript) ·
+[Real-time meeting transcript](#real-time-meeting-transcript)
+
 ## Quick start
 
 Install [Node.js](https://nodejs.org/) 22 or later with npm, then run:
@@ -23,6 +27,8 @@ computer. You can search the fictional sample transcript without signing in.
 
 For real meetings, select **Sign in with Microsoft** using a work or school
 account with [Work IQ enabled for your organization][enable-work-iq].
+If sign-in fails, use `localhost` rather than `127.0.0.1` and check that the
+sign-in redirect matches the [configured port](#configuration-and-privacy).
 
 ## When each transcript mode works
 
@@ -40,7 +46,13 @@ invite or join link. Permission to use one mode doesn't guarantee access to the 
 | Meeting ended, transcript still processing | Try again after Teams finishes processing. | No new live speech. |
 | Meeting ended, saved transcript available | **Use Post-meeting.** Select the correct date for recurring meetings. WorkIQ's download limit is 4 MB per transcript. | The meeting is no longer live. |
 
-## How to read a saved transcript
+## Post-meeting transcript
+
+Use **Post-meeting** after Teams has saved the transcript. You don't need to
+stay in the meeting, but your account must be able to
+[access the saved transcript][api-access] through WorkIQ.
+
+### How to read a saved transcript
 
 1. Select **Post-meeting** and choose a calendar date and meeting, or paste the
    original Teams join link.
@@ -49,7 +61,24 @@ invite or join link. Permission to use one mode doesn't guarantee access to the 
 3. Search by speaker or words. **Save TXT** downloads all loaded lines, not just
    the search results.
 
-## How to follow a live meeting
+**No transcript listed?** Check the meeting date and confirm you can open the
+transcript in Teams. If Teams is still processing it, try again later. For files
+over WorkIQ's 4 MB download limit, use Teams directly.
+
+**How it works:** WorkIQ's `fetch` resolves the meeting and lists its transcripts.
+`fetch_blob` requests WebVTT with `$format=text%2Fvtt` so Scribe can parse
+speaker names and timestamps.
+
+[Post-meeting diagram](https://hrazi.github.io/Scribe/#saved) ·
+Microsoft Learn: [List transcripts][list-transcripts] and [get transcript content][get-transcript]
+
+## Real-time meeting transcript
+
+Use **Live** while the meeting is in progress. The organizer's organization must
+[allow AI and enable Work IQ access][live-access], and your
+[Work IQ policy][mcp-policy] must allow live subscriptions.
+
+### How to follow a live meeting
 
 1. Join the meeting in Teams with the account you use in Scribe. Get the
    required participant consent and make sure **transcription** is
@@ -62,17 +91,21 @@ invite or join link. Permission to use one mode doesn't guarantee access to the 
 4. Select **Stop live stream** to unsubscribe. Save the text before leaving the
    page if you need a copy.
 
-Live mode doesn't load the entire meeting history. Use **Post-meeting** for the
-saved transcript once Teams finishes processing it.
+**Meeting not found (8501)?** Select the current calendar invitation and confirm
+you're still in the meeting with the same account you used to sign in to Scribe.
 
-## Troubleshooting
+**Connected but no lines?** Check for new words in the Teams transcript, then
+wait for two WorkIQ checks. A zero count means WorkIQ returned no lines for
+that window. For earlier speech, use [Post-meeting](#post-meeting-transcript)
+after Teams finishes processing the transcript.
 
-| Symptom | What to check |
-| --- | --- |
-| Sign-in fails | Open `localhost`, not `127.0.0.1`. Check that your organization allows WorkIQ and that the sign-in redirect matches the configured port. |
-| No saved transcript | Check that Teams saved a transcript, that processing has finished, and that you can open it in Teams. WorkIQ's `fetch_blob` download limit is 4 MB. |
-| Live meeting not found (8501) | Select the current calendar invitation and confirm that the meeting is running with transcription on. |
-| Stream open but no lines | Check for new words in the Teams transcript. Wait for two WorkIQ checks. A zero count means WorkIQ returned no lines for that window; a connection alone doesn't confirm speech delivery. |
+**How it works:** WorkIQ's `create_entity` creates a live subscription. Scribe
+opens the event stream and calls `getArtifacts` independently to recover recent
+speech even if the stream opens late. `delete_entity` removes the subscription
+when the stream stops.
+
+[Real-time diagram](https://hrazi.github.io/Scribe/#live) ·
+Microsoft Learn: [Work IQ real-time transcripts (preview)][live-guide]
 
 ## Configuration and privacy
 
@@ -104,15 +137,6 @@ Only the guide is hosted. The transcript reader runs locally.
 [The WorkIQ client](workiq.js) calls [Work IQ MCP tools][tools] at
 `https://workiq.svc.cloud.microsoft/mcp`. Neither mode calls Microsoft Graph
 directly.
-
-- **Post-meeting:** `fetch` resolves the meeting and lists transcripts.
-  `fetch_blob` requests WebVTT with `$format=text%2Fvtt` so Scribe can parse
-  speaker names and timestamps. Microsoft Learn documents the underlying Graph
-  operations: [list transcripts][list-transcripts] and [get transcript content][get-transcript].
-- **Live:** `create_entity` creates a [Work IQ real-time transcript subscription (preview)][live-guide].
-  Scribe reads the server-sent events stream and uses `getArtifacts` to recover recent
-  speech even if the stream is slow to open. `delete_entity` removes the
-  subscription when the stream stops.
 
 Run `npm test` for the [automated tests](workiq.test.js). They use simulated
 WorkIQ responses and don't require Microsoft sign-in.
