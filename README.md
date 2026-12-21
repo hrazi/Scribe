@@ -22,7 +22,7 @@ Open [http://localhost:12798](http://localhost:12798) in a browser on the same
 computer. You can search the fictional sample transcript without signing in.
 
 For real meetings, select **Sign in with Microsoft** using a work or school
-account with WorkIQ access.
+account with [Work IQ enabled for your organization][enable-work-iq].
 
 ## When each transcript mode works
 
@@ -31,10 +31,11 @@ invite or join link. Permission to use one mode doesn't guarantee access to the 
 
 | Condition | Post-meeting | Real-time (Live) |
 | --- | --- | --- |
-| Required access | Your account can list and download the saved transcript through WorkIQ. | Your organization allows WorkIQ live subscriptions for this meeting. Obtain participant consent before starting. |
+| Required access | Your account can list and download the saved transcript through WorkIQ. See [Teams transcript API access][api-access]. | The organizer's organization must [allow AI and enable Work IQ access][live-access]. Your [Work IQ policy][mcp-policy] must allow subscriptions. |
+| Attendance | You need access to the saved transcript, not an active meeting connection. | [Join and stay in the meeting][live-guide] with the account you use in Scribe. An invitation alone isn't enough. |
 | Meeting hasn't started | No transcript yet for this occurrence. | Wait for the meeting and transcription to start. |
 | Meeting is running and Teams is transcribing | Wait for Teams to save and process the transcript. | **Use Live.** New lines appear as WorkIQ delivers them. |
-| Only captions or a recording, with no transcription | No transcript to download. Scribe doesn't transcribe recordings. | No transcript lines. Start transcription in Teams first. |
+| Only captions or a recording, with no transcription | No transcript to download. Scribe doesn't transcribe recordings. | No transcript lines. Check [Teams transcription and caption settings][captions]. |
 | Transcription started late or stopped early | Only the portions Teams transcribed and saved are available. | No new lines while transcription is off. Live can recover up to two minutes of recent speech, not the full history. |
 | Meeting ended, transcript still processing | Try again after Teams finishes processing. | No new live speech. |
 | Meeting ended, saved transcript available | **Use Post-meeting.** Select the correct date for recurring meetings. WorkIQ's download limit is 4 MB per transcript. | The meeting is no longer live. |
@@ -50,7 +51,8 @@ invite or join link. Permission to use one mode doesn't guarantee access to the 
 
 ## How to follow a live meeting
 
-1. Get the required participant consent and make sure **transcription** is
+1. Join the meeting in Teams with the account you use in Scribe. Get the
+   required participant consent and make sure **transcription** is
    running in Teams. Live captions alone aren't enough.
 2. In Scribe, select **Live**, choose the meeting, then select **Start live
    stream** and confirm.
@@ -90,15 +92,16 @@ links, passcodes, transcripts, and sign-in information out of GitHub issues.
 ## How it works
 
 [The web reader](index.html) talks to [the local server](server.js).
-[The WorkIQ client](workiq.js) uses the hosted Model Context Protocol (MCP)
-endpoint at `https://workiq.svc.cloud.microsoft/mcp` rather than calling
-Microsoft Graph directly.
+[The WorkIQ client](workiq.js) calls [Work IQ MCP tools][tools] at
+`https://workiq.svc.cloud.microsoft/mcp`. Neither mode calls Microsoft Graph
+directly.
 
 - **Post-meeting:** `fetch` resolves the meeting and lists transcripts.
   `fetch_blob` requests WebVTT with `$format=text%2Fvtt` so Scribe can parse
-  speaker names and timestamps.
-- **Live:** `create_entity` creates a transcript subscription. Scribe reads the
-  returned server-sent events stream and uses `getArtifacts` to recover recent
+  speaker names and timestamps. Microsoft Learn documents the underlying Graph
+  operations: [list transcripts][list-transcripts] and [get transcript content][get-transcript].
+- **Live:** `create_entity` creates a [Work IQ real-time transcript subscription (preview)][live-guide].
+  Scribe reads the server-sent events stream and uses `getArtifacts` to recover recent
   speech even if the stream is slow to open. `delete_entity` removes the
   subscription when the stream stops.
 
@@ -108,3 +111,13 @@ WorkIQ responses and don't require Microsoft sign-in.
 ## License
 
 [MIT](LICENSE)
+
+[enable-work-iq]: https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/enable-work-iq
+[api-access]: https://learn.microsoft.com/en-us/microsoftteams/meeting-transcript-api-access
+[live-access]: https://learn.microsoft.com/en-us/microsoftteams/meeting-transcript-api-access#manage-work-iq-access-to-real-time-transcripts
+[mcp-policy]: https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/policy-governance-mcp
+[live-guide]: https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/real-time-transcripts
+[captions]: https://learn.microsoft.com/en-us/microsoftteams/meeting-transcription-captions
+[tools]: https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/tool-reference
+[list-transcripts]: https://learn.microsoft.com/en-us/graph/api/onlinemeeting-list-transcripts?view=graph-rest-1.0
+[get-transcript]: https://learn.microsoft.com/en-us/graph/api/calltranscript-get?view=graph-rest-1.0
