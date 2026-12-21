@@ -91,6 +91,13 @@ links, passcodes, transcripts, and sign-in information out of GitHub issues.
 
 ## How it works
 
+![Scribe architecture: the browser talks to a local Node.js server, which signs in through Microsoft Entra ID and retrieves Teams transcripts through Work IQ.](docs/architecture.png)
+
+[Download the illustrated HTML guide](https://github.com/hrazi/Scribe/raw/refs/heads/main/docs/architecture.html)
+and open it in a browser to see the architecture, saved transcript flow, and
+live catch-up flow. All three diagrams are embedded, so the guide works offline.
+[HTML source](docs/architecture.html) · [Editable diagrams](docs/architecture.excalidraw)
+
 [The web reader](index.html) talks to [the local server](server.js).
 [The WorkIQ client](workiq.js) calls [Work IQ MCP tools][tools] at
 `https://workiq.svc.cloud.microsoft/mcp`. Neither mode calls Microsoft Graph

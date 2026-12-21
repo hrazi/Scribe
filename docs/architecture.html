@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Scribe works | Architecture and transcript flows</title>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+* { box-sizing:border-box }
+body { margin:auto; max-width:1160px; padding:0 24px; background:var(--cp-bg); color:var(--cp-text); font:16px/1.55 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif }
+a { color:var(--cp-accent); text-underline-offset:4px }
+a:hover { color:var(--cp-accent-hover) }
+header, nav, footer, .brand { display:flex; align-items:center; flex-wrap:wrap; gap:20px }
+header, footer { justify-content:space-between; padding:20px 0; font-size:14px }
+header { border-bottom:1px solid var(--cp-border) }
+.brand { gap:10px; font-size:23px; letter-spacing:-1px; font-weight:700 }
+.brand svg { width:36px; padding:6px; background:var(--cp-accent); border-radius:10px; stroke:var(--cp-accent-fg); stroke-width:2; stroke-linecap:round }
+nav a { text-decoration:none; font-weight:600 }
+h1, h2, p, figure { margin:0 }
+h1 { margin-top:36px; font-size:clamp(36px,5vw,60px); letter-spacing:-.055em; line-height:1.15 }
+h2 { font-size:25px; letter-spacing:-.03em; line-height:1.25 }
+p, figcaption, footer { color:var(--cp-text-muted) }
+.lead { max-width:720px; margin:12px 0 28px; font-size:18px }
+.card { background:var(--cp-surface); border:1px solid var(--cp-border); border-radius:16px; padding:28px; min-width:0; scroll-margin-top:16px }
+.label { color:var(--cp-accent); font-size:12px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; margin-bottom:8px }
+.flows { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:20px 0 }
+.flows p { margin:12px 0 }
+.scroll { overflow-x:auto; margin:16px 0 }
+figure svg { display:block; width:100%; background:var(--cp-surface) }
+#map { min-width:760px }
+figcaption { font-size:15px; border-top:1px solid var(--cp-border); padding-top:16px }
+strong { color:var(--cp-text) }
+code, .mono { font-family:Consolas,"Courier New",Courier,monospace; font-size:.92em }
+code { background:var(--cp-surface-soft); padding:2px 4px; border-radius:4px }
+text { text-anchor:middle; fill:var(--cp-text); font-size:18px; font-weight:650 }
+.sub { fill:var(--cp-text-soft); font-size:15px; font-weight:400 }
+.mono { fill:var(--cp-accent); font-weight:500 }
+.cap { fill:var(--cp-text-soft); font-size:13px; letter-spacing:2px }
+.box, .zone { fill:var(--cp-surface); stroke:var(--cp-border); stroke-width:1.5 }
+.zone { fill:var(--cp-bg-elevated); stroke-dasharray:5 5 }
+.tint { fill:var(--cp-accent-soft); stroke:var(--cp-accent) }
+.icon, .line, .auth { fill:none; stroke:var(--cp-accent); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.line { marker-end:url(#arrow) }
+.auth { stroke:var(--cp-text-soft); stroke-dasharray:5 6; marker-end:url(#gray) }
+.steps { min-width:350px }
+footer { border-top:1px solid var(--cp-border); margin-top:28px; padding-bottom:36px }
+@media(max-width:900px) { .flows { grid-template-columns:1fr } .steps { max-width:510px; margin:auto } }
+@media(max-width:520px) { body { padding:0 12px } .card { padding:16px } nav { gap:14px } .steps { min-width:0 } h2 { font-size:22px } }
+@media print {
+  body { background:var(--cp-surface); padding:0; print-color-adjust:exact }
+  nav, footer { display:none }
+  .scroll { overflow:visible }
+  #map, .steps { min-width:0 }
+  .flows { grid-template-columns:1fr 1fr; break-before:page }
+  .card { break-inside:avoid; padding:12px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-8v6"/></svg>Scribe</div>
+  <nav aria-label="Guide sections">
+    <a href="#architecture">Architecture</a>
+    <a href="#saved">Post-meeting</a>
+    <a href="#live">Live</a>
+  </nav>
+</header>
+<main>
+  <h1>How Scribe works</h1>
+  <p class="lead">Teams transcribes the conversation. Scribe uses Microsoft Work IQ to read the saved file or follow new speech while the meeting is running.</p>
+
+  <section class="card" id="architecture">
+    <p class="label">01 / Architecture</p>
+    <h2>What stays on your computer?</h2>
+    <figure>
+      <div class="scroll" tabindex="0" aria-label="System diagram. Scroll horizontally on narrow screens.">
+        <svg id="map" viewBox="0 0 1040 324" role="img" aria-labelledby="mapTitle mapDesc">
+          <title id="mapTitle">Scribe system architecture</title>
+          <desc id="mapDesc">A browser and Node.js server run locally. Microsoft Entra ID handles sign-in. The server uses Work IQ to read Teams transcripts and sends the resulting lines back to the browser.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="var(--cp-accent)" d="M0 0 10 5 0 10Z"/></marker>
+            <marker id="gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="var(--cp-text-soft)" d="M0 0 10 5 0 10Z"/></marker>
+          </defs>
+          <rect class="zone" x="6" y="8" width="606" height="306" rx="18"/>
+          <rect class="zone" x="752" y="8" width="282" height="306" rx="18"/>
+          <text class="cap" x="309" y="39">YOUR COMPUTER</text>
+          <text class="cap" x="893" y="39">MICROSOFT CLOUD</text>
+          <rect class="box" x="30" y="106" width="188" height="158" rx="14"/>
+          <g class="icon" transform="translate(104 130)">
+            <rect width="40" height="31" rx="5"/><path d="M0 9h40M7 5h1m4 0h1M8 17h24M8 23h16"/>
+          </g>
+          <text x="124" y="193">Browser</text>
+          <text class="sub" x="124" y="217">Search and read</text>
+          <text class="mono" x="124" y="243">index.html</text>
+          <rect class="tint" x="368" y="106" width="218" height="158" rx="14"/>
+          <g class="icon" transform="translate(457 129)">
+            <rect width="40" height="14" rx="4"/><rect y="20" width="40" height="14" rx="4"/><path d="M7 7h1m6 0h1M7 27h1m6 0h1"/>
+          </g>
+          <text x="477" y="193">Node.js server</text>
+          <text class="sub" x="477" y="217">In-memory session</text>
+          <text class="mono" x="477" y="243">server.js + workiq.js</text>
+          <rect class="box" x="776" y="58" width="234" height="80" rx="14"/>
+          <text x="893" y="91">Microsoft Entra ID</text>
+          <text class="sub" x="893" y="115">Sign-in and tokens</text>
+          <rect class="box" x="776" y="166" width="234" height="118" rx="14"/>
+          <text x="893" y="203">Work IQ</text>
+          <text class="sub" x="893" y="230">Calendar and meetings</text>
+          <text class="sub" x="893" y="252">Teams transcript data</text>
+          <path class="line" d="M219 164H365"/>
+          <path class="line" d="M367 205H221"/>
+          <text class="sub" x="293" y="151">Meeting link</text>
+          <text class="sub" x="293" y="230">Text lines</text>
+          <path class="auth" d="M477 104V83Q477 74 486 74H773"/>
+          <text class="sub" x="680" y="62">Sign-in</text>
+          <path class="line" d="M587 198H773"/>
+          <path class="line" d="M775 246H589"/>
+          <text class="sub" x="681" y="184">MCP requests</text>
+          <text class="sub" x="681" y="270">File or stream</text>
+        </svg>
+      </div>
+      <figcaption><strong>One local server, two Microsoft services.</strong> The browser connects to <code>localhost:12798</code> by default. The server keeps tokens in memory and uses the Model Context Protocol (MCP) to call Work IQ, not Microsoft Graph directly. Scribe has no transcript database. <strong>Save TXT</strong> writes a copy to your device.</figcaption>
+    </figure>
+  </section>
+
+  <div class="flows">
+    <section class="card" id="saved">
+      <p class="label">02 / Post-meeting</p>
+      <h2>From invitation to saved text</h2>
+      <p>After Teams processes the transcript, choose a meeting or paste its join link. Select <strong>Find transcript</strong>.</p>
+      <figure>
+        <svg class="steps" viewBox="0 0 460 380" role="img" aria-labelledby="savedTitle savedDesc">
+          <title id="savedTitle">Saved transcript download</title>
+          <desc id="savedDesc">Work IQ resolves the meeting, lists dated transcripts and downloads the selected WebVTT file. Scribe converts its cues to searchable text.</desc>
+          <rect class="box" x="18" y="12" width="424" height="68" rx="12"/>
+          <text x="230" y="40">Resolve the meeting</text>
+          <text class="mono" x="230" y="63">fetch</text>
+          <path class="line" d="M230 81V106"/>
+          <rect class="box" x="18" y="108" width="424" height="68" rx="12"/>
+          <text x="230" y="136">Choose a transcript</text>
+          <text class="sub" x="230" y="159">Match the occurrence by date and time</text>
+          <path class="line" d="M230 177V202"/>
+          <rect class="box" x="18" y="204" width="424" height="68" rx="12"/>
+          <text x="230" y="232">Download the WebVTT file</text>
+          <text class="mono" x="230" y="255">fetch_blob</text>
+          <path class="line" d="M230 273V298"/>
+          <rect class="tint" x="18" y="300" width="424" height="68" rx="12"/>
+          <text x="230" y="328">Read the parsed lines</text>
+          <text class="sub" x="230" y="351">Timestamp + speaker + text</text>
+        </svg>
+        <figcaption><strong>Why choose a date?</strong> Recurring meetings can share a link. Scribe loads the selected transcript, not every conversation in the series. The Work IQ download limit is 4 MB per file.</figcaption>
+      </figure>
+    </section>
+    <section class="card" id="live">
+      <p class="label">03 / Real-time</p>
+      <h2>Two ways to receive a line</h2>
+      <p>Join the meeting, get consent and verify that Teams is transcribing. In <strong>Live</strong>, select <strong>Start live stream</strong>.</p>
+      <figure>
+        <svg class="steps" viewBox="0 0 460 380" role="img" aria-labelledby="liveTitle liveDesc">
+          <title id="liveTitle">Live transcription and independent catch-up</title>
+          <desc id="liveDesc">After subscription, the server opens an event stream and checks recent speech in parallel. It deduplicates lines by capture time. The browser sorts and displays them.</desc>
+          <rect class="box" x="18" y="12" width="424" height="68" rx="12"/>
+          <text x="230" y="40">Subscribe to this meeting</text>
+          <text class="mono" x="230" y="63">create_entity</text>
+          <path class="line" d="M230 81V99H120V122M230 99H340V122"/>
+          <rect class="box" x="18" y="124" width="204" height="104" rx="12"/>
+          <rect class="box" x="238" y="124" width="204" height="104" rx="12"/>
+          <text x="120" y="153">Live events</text>
+          <text class="mono" x="120" y="179">/mcp/streams</text>
+          <text class="sub" x="120" y="206">As speech arrives</text>
+          <text x="340" y="153">Catch-up</text>
+          <text class="mono" x="340" y="179">getArtifacts</text>
+          <text class="sub" x="340" y="206">About every 10 s</text>
+          <path class="icon" d="M120 229V248H340V229"/>
+          <path class="line" d="M230 248V298"/>
+          <text class="sub" x="125" y="278">Match capture times</text>
+          <rect class="tint" x="18" y="300" width="424" height="68" rx="12"/>
+          <text x="230" y="328">One ordered transcript</text>
+          <text class="sub" x="230" y="351">Overlapping lines appear once</text>
+        </svg>
+        <figcaption><strong>Why check twice?</strong> A stream can open late or stay quiet. Catch-up checks the previous two minutes independently. <strong>Stop live stream</strong> cancels both paths and requests removal of the subscription via <code>delete_entity</code>.</figcaption>
+      </figure>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="https://github.com/hrazi/Scribe#when-each-transcript-mode-works">Requirements and troubleshooting</a>
+  <a href="https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/real-time-transcripts">Microsoft Learn: Work IQ real-time transcripts</a>
+</footer>
+</body>
+</html>
