@@ -11,6 +11,9 @@ or phrase, then save the transcript as a timestamped text file.
 [Post-meeting transcript](#post-meeting-transcript) ·
 [Real-time meeting transcript](#real-time-meeting-transcript)
 
+**Technical details:** [Post-meeting retrieval](#post-meeting-retrieval) ·
+[Real-time streaming and recovery](#real-time-streaming-and-recovery)
+
 ## Quick start
 
 Install [Node.js](https://nodejs.org/) 22 or later with npm, then run:
@@ -65,10 +68,7 @@ stay in the meeting, but your account must be able to
 transcript in Teams. If Teams is still processing it, try again later. For files
 over WorkIQ's 4 MB download limit, use Teams directly.
 
-**How it works:** WorkIQ's `fetch` resolves the meeting and lists its transcripts.
-`fetch_blob` requests WebVTT with `$format=text%2Fvtt` so Scribe can parse
-speaker names and timestamps.
-
+[Technical details](#post-meeting-retrieval) ·
 [Post-meeting diagram](https://hrazi.github.io/Scribe/#saved) ·
 Microsoft Learn: [List transcripts][list-transcripts] and [get transcript content][get-transcript]
 
@@ -99,11 +99,7 @@ wait for two WorkIQ checks. A zero count means WorkIQ returned no lines for
 that window. For earlier speech, use [Post-meeting](#post-meeting-transcript)
 after Teams finishes processing the transcript.
 
-**How it works:** WorkIQ's `create_entity` creates a live subscription. Scribe
-opens the event stream and calls `getArtifacts` independently to recover recent
-speech even if the stream opens late. `delete_entity` removes the subscription
-when the stream stops.
-
+[Technical details](#real-time-streaming-and-recovery) ·
 [Real-time diagram](https://hrazi.github.io/Scribe/#live) ·
 Microsoft Learn: [Work IQ real-time transcripts (preview)][live-guide]
 
@@ -133,10 +129,149 @@ Only the guide is hosted. The transcript reader runs locally.
 [Download for offline reading](https://github.com/hrazi/Scribe/raw/refs/heads/main/docs/architecture.html) ·
 [HTML source](docs/architecture.html) · [Editable diagrams](docs/architecture.excalidraw)
 
-[The web reader](index.html) talks to [the local server](server.js).
-[The WorkIQ client](workiq.js) calls [Work IQ MCP tools][tools] at
-`https://workiq.svc.cloud.microsoft/mcp`. Neither mode calls Microsoft Graph
-directly.
+[The browser](index.html) sends requests to [the local Node.js server](server.js).
+The server signs the user in with MSAL and the authorization code flow with PKCE.
+It keeps the delegated `WorkIQAgent.Ask` token in memory. [The WorkIQ client](workiq.js)
+uses that token to call [Work IQ MCP tools][tools] at
+`https://workiq.svc.cloud.microsoft/mcp`. Neither mode calls Microsoft Graph directly.
+
+Both modes start with a Teams join URL. `POST /api/calendar` uses `fetch` on
+`/me/calendarView` to find `onlineMeeting.joinUrl` for the selected day. Pasting
+a link skips that step. The examples below show WorkIQ tool arguments before
+Scribe adds a `sessionId` shared by the calls in one local request. Values in
+angle brackets are placeholders, not real meeting data.
+
+### Post-meeting retrieval
+
+**1. Resolve the meeting and list its transcripts.** The browser sends
+`POST /api/archive` with `{ "url": "<joinUrl>" }`. `Meetings.archive()` makes
+two WorkIQ `fetch` calls, each with one relative path in `entityUrls`:
+
+```text
+/me/onlineMeetings?$filter=JoinWebUrl%20eq%20%27<encodedJoinUrl>%27&$select=id,subject
+/me/onlineMeetings/<meetingId>/transcripts?$select=id,createdDateTime,endDateTime&$top=50
+```
+
+The first call matches the original join URL and returns the online meeting
+`id`, **not** the calendar event ID or numeric join code. The second returns
+transcript IDs and dates. Scribe follows `@odata.nextLink`, sorts newest first,
+and returns `{ id, subject, items }`. The browser automatically loads a single
+result or asks the user to choose an occurrence when there are several.
+
+**2. Download the selected file.** `POST /api/download` takes `meetingId` and
+`transcriptId`. `Meetings.download()` URL-encodes each ID and calls `fetch_blob`:
+
+```json
+{
+  "path": "/me/onlineMeetings/<meetingId>/transcripts/<transcriptId>/content?$format=text%2Fvtt"
+}
+```
+
+The explicit `text/vtt` format matters: Teams can reject the default
+JSON/plain-text format with HTTP 400. The response contains `base64Content`,
+which the server decodes as UTF-8 WebVTT.
+
+**3. Parse the cues.** `parseVtt()` extracts the start time, speaker from the
+`<v ...>` tag, and spoken text. For example, this cue:
+
+```text
+00:01:12.500 --> 00:01:15.000
+<v Alex>Let's review the schedule.</v>
+```
+
+becomes one row in the JSON array returned to the browser:
+
+```json
+{ "time": "00:01:12", "speaker": "Alex", "text": "Let's review the schedule." }
+```
+
+Saved timestamps are offsets within the transcript. Missing speaker names
+appear as `Speaker`. No live subscription is created.
+
+### Real-time streaming and recovery
+
+**1. Identify the caller and meeting.** After confirmation, the browser sends
+`POST /api/live` with `{ "url": "<joinUrl>", "confirmed": true }`. The server
+allows one active stream per signed-in session. `Meetings.live()` calls `fetch`
+on `/me?$select=id` for the caller's `userId`, then uses the same `JoinWebUrl`
+filter as above with `$select=joinMeetingIdSettings`.
+
+**2. Subscribe once.** Scribe prefers the numeric `joinMeetingId` and passcode
+because a link that resolves for saved transcripts can fail live lookup with
+error `8501`. It includes `passcode` when supplied. If the ID or a required
+passcode is missing, it uses `joinUrlMeetingInfo` with the original
+`joinUrl` instead. The numeric form of the `create_entity` call is:
+
+```json
+{
+  "parentUrl": "/copilot/communications/realtimeActivityFeed/multiActivitySubscriptions",
+  "jsonBody": {
+    "@odata.type": "#microsoft.graph.multiActivitySubscription",
+    "userId": "<callerId>",
+    "meetingInfo": {
+      "@odata.type": "#microsoft.graph.joinMeetingIdMeetingInfo",
+      "joinMeetingId": "<numericJoinId>",
+      "passcode": "<meetingPasscode>"
+    },
+    "activities": {
+      "transcript": { "@odata.type": "#microsoft.graph.transcriptActivity" }
+    }
+  }
+}
+```
+
+WorkIQ returns a subscription `id` and `activities.transcript.transport.url`.
+If the URL is missing, Scribe fetches the subscription by ID. It accepts only
+the WorkIQ origin and the `/mcp/streams` path or its subpaths.
+
+**3. Receive speech over two independent paths.** `Meetings.listen()` starts
+catch-up before waiting for the live connection to open. A slow stream therefore
+doesn't block retrieval of recent speech.
+
+| Path | Request | What Scribe reads |
+| --- | --- | --- |
+| Live stream | Authenticated `GET` to the returned URL with `Accept: text/event-stream` | Server-sent events (SSE) carrying speech, status, termination, or errors. |
+| Catch-up | WorkIQ `do_action` on the subscription's `getArtifacts` action | `payloads[]` from the previous two minutes, checked immediately and then about every 10 seconds. |
+
+For example, a check at `12:02:00Z` centers the window at `12:01:00Z` and
+looks 60 seconds in each direction:
+
+```json
+{
+  "actionUrl": "/copilot/communications/realtimeActivityFeed/multiActivitySubscriptions/<subscriptionId>/getArtifacts",
+  "jsonBody": {
+    "userId": "<callerId>",
+    "artifactTypes": ["Transcript"],
+    "seedDateTime": "2026-01-01T12:01:00.000Z",
+    "rangeInSec": 60,
+    "maxResults": 100
+  }
+}
+```
+
+Unlike the saved transcript list, this response uses `nextLink` as an opaque
+token. Scribe URL-encodes the entire value as `?skipToken=...` and repeats the
+action with the same body until no token remains.
+
+**4. Merge and deliver.** Both paths feed the same handler. It reads `text`,
+`speaker.user.displayName`, and `audioCaptureDateTime`, skips blank text, and
+deduplicates valid capture times at millisecond precision. The **WorkIQ check**
+count shows returned payloads before deduplication, not new lines.
+
+The server sends newline-delimited JSON (`application/x-ndjson`) over the open
+`/api/live` response. A recovered line looks like this:
+
+```json
+{"type":"segment","speaker":"Alex","time":"2026-01-01T12:01:12.500Z","text":"Let's review the schedule.","recovered":true}
+```
+
+The browser inserts late lines in capture order and displays local clock times,
+not the elapsed offsets used in saved transcripts.
+
+**5. Unsubscribe.** `POST /api/stop` or a browser disconnect aborts the stream
+and catch-up loop. On exit, including termination or an error, the server calls
+`delete_entity` with `entityUrl` set to the subscription's `parentUrl` plus
+`/<subscriptionId>`. It reports an error if WorkIQ doesn't confirm removal.
 
 Run `npm test` for the [automated tests](workiq.test.js). They use simulated
 WorkIQ responses and don't require Microsoft sign-in.
