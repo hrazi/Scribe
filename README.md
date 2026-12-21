@@ -93,9 +93,11 @@ links, passcodes, transcripts, and sign-in information out of GitHub issues.
 
 ![Scribe architecture: the browser talks to a local Node.js server, which signs in through Microsoft Entra ID and retrieves Teams transcripts through Work IQ.](docs/architecture.png)
 
-[Download the illustrated HTML guide](https://github.com/hrazi/Scribe/raw/refs/heads/main/docs/architecture.html)
-and open it in a browser to see the architecture, saved transcript flow, and
-live catch-up flow. All three diagrams are embedded, so the guide works offline.
+[View the illustrated guide on GitHub Pages](https://hrazi.github.io/Scribe/)
+to explore the architecture, saved transcript flow, and live catch-up flow.
+Only the guide is hosted. The transcript reader runs locally.
+
+[Download for offline reading](https://github.com/hrazi/Scribe/raw/refs/heads/main/docs/architecture.html) ·
 [HTML source](docs/architecture.html) · [Editable diagrams](docs/architecture.excalidraw)
 
 [The web reader](index.html) talks to [the local server](server.js).
