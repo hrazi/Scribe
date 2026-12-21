@@ -21,10 +21,23 @@ npm start
 Open [http://localhost:12798](http://localhost:12798) in a browser on the same
 computer. You can search the fictional sample transcript without signing in.
 
-For real meetings, select **Sign in with Microsoft**. Use a work or school account
-with access to WorkIQ and the meeting transcript. Your organization must allow the
-WorkIQ operations you use. Access to saved transcripts and live subscriptions can
-differ.
+For real meetings, select **Sign in with Microsoft** using a work or school
+account with WorkIQ access.
+
+## When each transcript mode works
+
+Both modes need a Teams meeting that WorkIQ can identify from the calendar
+invite or join link. Permission to use one mode doesn't guarantee access to the other.
+
+| Condition | Post-meeting | Real-time (Live) |
+| --- | --- | --- |
+| Required access | Your account can list and download the saved transcript through WorkIQ. | Your organization allows WorkIQ live subscriptions for this meeting. Obtain participant consent before starting. |
+| Meeting hasn't started | No transcript yet for this occurrence. | Wait for the meeting and transcription to start. |
+| Meeting is running and Teams is transcribing | Wait for Teams to save and process the transcript. | **Use Live.** New lines appear as WorkIQ delivers them. |
+| Only captions or a recording, with no transcription | No transcript to download. Scribe doesn't transcribe recordings. | No transcript lines. Start transcription in Teams first. |
+| Transcription started late or stopped early | Only the portions Teams transcribed and saved are available. | No new lines while transcription is off. Live can recover up to two minutes of recent speech, not the full history. |
+| Meeting ended, transcript still processing | Try again after Teams finishes processing. | No new live speech. |
+| Meeting ended, saved transcript available | **Use Post-meeting.** Select the correct date for recurring meetings. WorkIQ's download limit is 4 MB per transcript. | The meeting is no longer live. |
 
 ## How to read a saved transcript
 
